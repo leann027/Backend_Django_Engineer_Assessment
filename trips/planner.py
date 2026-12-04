@@ -9,7 +9,7 @@ from django.core.cache import cache
 
 from trips.geo import city_coordinates, city_key, miles_between
 from trips.models import FuelStation
-from trips.optimizer import plan_fuel_stops
+from trips.optimizer import MAX_RANGE_MILES, MILES_PER_GALLON, plan_fuel_stops
 
 ORS_DIRECTIONS_URL = "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson"
 METERS_PER_MILE = 1609.344
@@ -44,18 +44,22 @@ def parse_location(text):
 
 
 def fetch_route(start, finish):
+    """(route GeoJSON feature, routing API calls made: 0 when cached)."""
     key = f"route:{start[0]},{start[1]}:{finish[0]},{finish[1]}"
-    if (route := cache.get(key)) is None:
-        response = requests.post(
-            ORS_DIRECTIONS_URL,
-            json={"coordinates": [[start[1], start[0]], [finish[1], finish[0]]]},
-            headers={"Authorization": settings.ORS_API_KEY},
-            timeout=30,
-        )
-        response.raise_for_status()
-        route = response.json()["features"][0]
-        cache.set(key, route, ROUTE_CACHE_SECONDS)
-    return route
+    if (route := cache.get(key)) is not None:
+        return route, 0
+    response = requests.post(
+        ORS_DIRECTIONS_URL,
+        json={"coordinates": [[start[1], start[0]], [finish[1], finish[0]]]},
+        headers={"Authorization": settings.ORS_API_KEY},
+        timeout=30,
+    )
+    if response.status_code == 404:  # a client problem, not a provider one: e.g. code 2010, no road near a point
+        raise InvalidLocation("No road found near the start or finish location.")
+    response.raise_for_status()
+    route = response.json()["features"][0]
+    cache.set(key, route, ROUTE_CACHE_SECONDS)
+    return route, 1
 
 
 def cell(degrees):
@@ -93,7 +97,7 @@ def miles_on_route(stations, line, route_miles):
 
 
 def plan_trip(start, finish):
-    route = fetch_route(parse_location(start), parse_location(finish))
+    route, routing_api_calls = fetch_route(parse_location(start), parse_location(finish))
     line = [(lat, lon) for lon, lat in route["geometry"]["coordinates"]]
     route_miles = route["properties"]["summary"]["distance"] / METERS_PER_MILE
     stations = {s.opis_id: s for s in FuelStation.objects.all()}
@@ -111,4 +115,6 @@ def plan_trip(start, finish):
         "stops": stops,
         "total_gallons": plan["total_gallons"],
         "total_cost": plan["total_cost"],
+        "routing_api_calls": routing_api_calls,
+        "assumptions": {"start_tank": "full", "max_range_miles": MAX_RANGE_MILES, "miles_per_gallon": MILES_PER_GALLON},
     }
