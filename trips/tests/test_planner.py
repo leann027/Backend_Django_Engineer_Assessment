@@ -75,6 +75,17 @@ class PlanTripTests(TestCase):
         self.assertAlmostEqual(stop["mile"], 350)  # halfway along the 700-mile road
         self.assertAlmostEqual(stop["gallons"], 70 - 50)
 
+    def test_station_beside_a_diagonal_route_sits_at_its_perpendicular_foot(self, post):
+        post.return_value.json.return_value = ors_route([(36, -104), (44, -96)], 800)
+        # 5 miles off the segment's midpoint (40, -100), at a right angle measured in miles (1° lon = 69 x cos 40°).
+        station(1, 3.00, 39.955933, -99.924906)
+
+        trip = plan_trip("36,-104", "44,-96")
+
+        [stop] = trip["stops"]
+        self.assertAlmostEqual(stop["mile"], 400, delta=0.1)  # halfway along the 800-mile road
+        self.assertAlmostEqual(stop["gallons"], 80 - 50)
+
     def test_repeated_trip_makes_no_routing_call(self, post):
         post.return_value.json.return_value = NORTH_690_MILES
         station(2, 3.00, 40, -100.1)
