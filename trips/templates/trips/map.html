@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip map</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+    #error { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 1000;
+             padding: .75rem 1rem; background: #fff; border: 2px solid #c00; font: 1rem sans-serif; }
+    #error:empty { display: none; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <p id="error" role="alert"></p>
+  <script>
+    const map = L.map("map").setView([39.8, -98.6], 4);  // the 48 states until the route arrives
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      referrerPolicy: "strict-origin-when-cross-origin",  // OSM blocks tiles without a Referer; Django sends same-origin
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
+    const showError = (message) => { document.getElementById("error").textContent = message; };
+
+    fetch(`/api/trip${location.search}`)
+      .then(async (response) => {
+        const trip = await response.json();
+        if (!response.ok) return showError(trip.error);
+        const route = L.geoJSON(trip.route.geometry).addTo(map);
+        map.fitBounds(route.getBounds());
+        for (const stop of trip.stops) {
+          const popup = document.createElement("div");  // textContent: station names come from the CSV, never as HTML
+          popup.style.whiteSpace = "pre-line";
+          popup.textContent = `${stop.name}\n$${stop.price.toFixed(3)} per gallon\n`
+            + `${stop.gallons.toFixed(1)} gallons, $${stop.cost.toFixed(2)}`;
+          L.marker([stop.lat, stop.lon]).bindPopup(popup).addTo(map);
+        }
+      })
+      .catch(() => showError("Could not load the trip. Try again later."));
+  </script>
+</body>
+</html>
