@@ -47,6 +47,24 @@ class TripEndpointTests(TestCase):
             {"start_tank": "full", "max_range_miles": 500, "miles_per_gallon": 10},
         )
 
+    def test_successful_trip_includes_map_url(self, post):
+        post.return_value.json.return_value = NORTH_690_MILES
+        station(1, 3.00, 40, -100)
+
+        trip = self.client.get("/api/trip", {"start": "35,-100", "finish": "45,-100"}).json()
+
+        self.assertEqual(trip["map_url"], "http://testserver/map?start=35%2C-100&finish=45%2C-100")
+
+    def test_map_url_opens_the_map_page(self, post):
+        response = self.client.get("http://testserver/map?start=35%2C-100&finish=45%2C-100")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/html; charset=utf-8")
+        page = response.content.decode()
+        self.assertIn("leaflet@1.9.4/dist/leaflet.js", page)
+        self.assertIn("/api/trip", page)  # the page draws whatever the API answers for its own query
+        post.assert_not_called()  # serving the page never routes; its fetch of /api/trip does
+
     def test_repeated_request_makes_no_routing_call(self, post):
         post.return_value.json.return_value = NORTH_690_MILES
         station(1, 3.00, 40, -100)

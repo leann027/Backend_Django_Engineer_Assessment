@@ -16,10 +16,12 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path
+from django.views.generic import TemplateView
 
 from trips import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/trip', views.trip),
+    path('map', TemplateView.as_view(template_name='trips/map.html')),
 ]
