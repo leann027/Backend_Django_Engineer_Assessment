@@ -17,6 +17,19 @@ Build an API that takes a start and a finish location, both within the USA, and 
 - Share the code on GitHub, plus the Loom link.
 - Deadline: 3 days after receipt (received 2026-12-03, due 2026-12-06).
 
+## Out of scope
+- Authentication.
+- Routes outside the 48 contiguous states (no Alaska, Hawaii or Canada).
+- Intermediate waypoints.
+- Live fuel prices: the CSV is the only source.
+- A frontend beyond the demo map page.
+
+## It fails even if it works when
+- A request makes more than 3 routing API calls.
+- Repeating a request is still slow (no caching).
+- The chosen stops are not the cheapest ones.
+- The Loom runs over 5 minutes.
+
 ## Data findings (`data/fuel-prices.csv`)
 - 8,151 rows; columns: `OPIS Truckstop ID, Truckstop Name, Address, City, State, Rack ID, Retail Price`.
 - No coordinates. Addresses are mostly highway descriptions (`I-44, EXIT 283 & US-69`), not street addresses.
