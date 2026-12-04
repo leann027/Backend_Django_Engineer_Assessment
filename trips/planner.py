@@ -54,7 +54,8 @@ def fetch_route(start, finish):
         headers={"Authorization": settings.ORS_API_KEY},
         timeout=30,
     )
-    if response.status_code == 404:  # a client problem, not a provider one: e.g. code 2010, no road near a point
+    # ORS code 2010: no road near a point, a client problem. Any other 404 is the provider's (a non-JSON body raises here).
+    if response.status_code == 404 and response.json().get("error", {}).get("code") == 2010:
         raise InvalidLocation("No road found near the start or finish location.")
     response.raise_for_status()
     route = response.json()["features"][0]

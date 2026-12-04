@@ -59,6 +59,12 @@ class TripEndpointTests(TestCase):
         self.assertEqual(again["routing_api_calls"], 0)
         self.assertEqual({**again, "routing_api_calls": 1}, first)
 
+    def test_other_methods_return_405(self, post):
+        response = self.client.post("/api/trip?start=35,-100&finish=45,-100")
+
+        self.assertEqual(response.status_code, 405)
+        post.assert_not_called()
+
     def test_missing_location_returns_400(self, post):
         response = self.client.get("/api/trip", {"start": "35,-100"})
 
@@ -93,6 +99,15 @@ class TripEndpointTests(TestCase):
         # A fixed message: nothing from the provider (or the request carrying the key) reaches the client.
         self.assertEqual(response.json(), {"error": "The routing provider is unavailable. Try again later."})
 
+    def test_routing_provider_error_status_returns_502(self, post):
+        post.return_value.status_code = 503
+        post.return_value.raise_for_status.side_effect = requests.HTTPError("503 Server Error")
+
+        response = self.client.get("/api/trip", {"start": "35,-100", "finish": "45,-100"})
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json(), {"error": "The routing provider is unavailable. Try again later."})
+
     def test_unroutable_point_returns_400(self, post):
         # What ORS answered for a point in Lake Michigan, checked on 2026-12-04.
         post.return_value.status_code = 404
@@ -107,3 +122,14 @@ class TripEndpointTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json(), {"error": "No road found near the start or finish location."})
+
+    def test_404_that_is_not_an_ors_error_returns_502(self, post):
+        # e.g. a proxy page or a moved endpoint: a provider problem, not the client's
+        post.return_value.status_code = 404
+        post.return_value.json.side_effect = requests.JSONDecodeError("Expecting value", "<html>Not Found</html>", 0)
+        post.return_value.raise_for_status.side_effect = requests.HTTPError("404 Client Error")
+
+        response = self.client.get("/api/trip", {"start": "35,-100", "finish": "45,-100"})
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json(), {"error": "The routing provider is unavailable. Try again later."})

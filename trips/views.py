@@ -1,10 +1,12 @@
 import requests
 from django.http import JsonResponse
+from django.views.decorators.http import require_GET
 
 from trips.optimizer import NoReachableStation
 from trips.planner import InvalidLocation, plan_trip
 
 
+@require_GET
 def trip(request):
     start, finish = request.GET.get("start"), request.GET.get("finish")
     if not (start and finish):

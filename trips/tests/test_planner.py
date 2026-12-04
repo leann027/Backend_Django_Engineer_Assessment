@@ -94,6 +94,7 @@ class PlanTripTests(TestCase):
         again = plan_trip("35,-100", "45,-100")
 
         self.assertEqual(post.call_count, 1)
+        self.assertEqual(again["routing_api_calls"], 0)
         self.assertEqual({**again, "routing_api_calls": 1}, first)  # same plan; only the call count differs
 
     def test_resolves_city_names_missing_from_gazetteer_with_fallback_coordinates(self, post):
