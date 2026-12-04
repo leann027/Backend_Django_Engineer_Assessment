@@ -18,7 +18,8 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
-from trips.management.commands.load_stations import CANADIAN_PROVINCES, DATA, city_key, place_name  # noqa: E402
+from trips.geo import city_key, place_name  # noqa: E402
+from trips.management.commands.load_stations import CANADIAN_PROVINCES, DATA  # noqa: E402
 
 GEOCODE_URL = "https://api.heigit.org/pelias/v1/search"
 
