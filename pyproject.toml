@@ -1,0 +1,9 @@
+[project]
+name = "backend-django-engineer-assessment"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "django>=6.1.4",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
