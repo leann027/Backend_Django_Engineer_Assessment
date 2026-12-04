@@ -37,11 +37,11 @@ Build an API that takes a start and a finish location, both within the USA, and 
 - 7,531 US rows, 6,626 unique stations. Duplicated IDs share the address but differ in name and price (median spread $0.07, max $0.90): keep the lowest price.
 - Many `City` values have trailing whitespace.
 - Sparse coverage: California has 8 stations, all in the southeast (El Centro, Coachella). Some routes have no station within 500 miles.
-- Matching `(City, State)` against the US Census Gazetteer places file geocodes 94.1% of rows; the rest need a one-time fallback.
+- Matching `(City, State)` against the 2025 US Census Gazetteer places file (case-insensitive) geocodes 87.4% of US rows; the other 598 unique cities are mostly unincorporated communities (Ash Fork AZ, Belle Chasse LA) and need a one-time fallback. Adding the county subdivisions file only reaches 90.5%, so it is not used.
 
 ## Design decisions
 - **Routing:** OpenRouteService (free API key, 2,000 directions/day). Base URL `https://api.heigit.org/openrouteservice/v2` (the old `api.openrouteservice.org` host was shut down in Nov 2026). One directions call per request.
-- **Station coordinates:** geocoded offline once (Census Gazetteer, plus a one-time fallback), stored in SQLite, loaded into memory at startup. Zero API calls at request time.
+- **Station coordinates:** geocoded offline once (Census Gazetteer, plus a one-time fallback), stored in SQLite, loaded into memory at startup. Zero API calls at request time. The fallback is `scripts/geocode_missing_cities.py`: ORS geocoding (`https://api.heigit.org/pelias/v1/search`, 3,000 calls/day), results accepted only in the right state, committed as `data/city-coordinates-fallback.csv`. Stations still without coordinates are skipped and counted by `load_stations`.
 - **Start/finish input:** `"City, ST"` resolved locally against the Gazetteer (no API call), or raw coordinates. Free-form addresses fall back to ORS geocoding (max 3 calls in total).
 - **Stations on the route:** stations within a 10–15 mile corridor, projected onto the route to get their mile marker.
 - **Stop selection:** greedy "next cheaper reachable station" with partial fills (optimal for a fixed tank).
