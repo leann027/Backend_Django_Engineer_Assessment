@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import requests
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import Client, TestCase
 
 from trips.tests.test_planner import NORTH_690_MILES, station
 
@@ -78,7 +78,8 @@ class TripEndpointTests(TestCase):
         self.assertEqual({**again, "routing_api_calls": 1}, first)
 
     def test_other_methods_return_405(self, post):
-        response = self.client.post("/api/trip?start=35,-100&finish=45,-100")
+        # CSRF checks on, like a real API client: they must not turn the 405 into a 403
+        response = Client(enforce_csrf_checks=True).post("/api/trip?start=35,-100&finish=45,-100")
 
         self.assertEqual(response.status_code, 405)
         post.assert_not_called()

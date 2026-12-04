@@ -2,12 +2,14 @@ from urllib.parse import urlencode
 
 import requests
 from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
 from trips.optimizer import NoReachableStation
 from trips.planner import InvalidLocation, plan_trip
 
 
+@csrf_exempt  # read-only JSON API: a CSRF 403 would hide the 405 for non-GET methods
 @require_GET
 def trip(request):
     start, finish = request.GET.get("start"), request.GET.get("finish")
