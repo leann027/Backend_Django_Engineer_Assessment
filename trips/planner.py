@@ -1,5 +1,6 @@
 import functools
 import math
+from collections import defaultdict
 from pathlib import Path
 
 import requests
@@ -14,6 +15,7 @@ ORS_DIRECTIONS_URL = "https://api.heigit.org/openrouteservice/v2/directions/driv
 METERS_PER_MILE = 1609.344
 ROUTE_CACHE_SECONDS = 24 * 60 * 60  # roads rarely change; a day keeps memory bounded
 CORRIDOR_MILES = 15  # stations sit at their city's center point, not at their exit
+GRID_DEGREES = 0.5
 
 
 class InvalidLocation(ValueError):
@@ -55,21 +57,34 @@ def fetch_route(start, finish):
     return route
 
 
-def place_on_route(point, line):
-    """(mile along `line`, miles away from it) of the closest point of `line`, a list of (lat, lon)."""
-    closest_distance, closest_mile, mile = math.inf, 0.0, 0.0
+def cell(degrees):
+    return math.floor(degrees / GRID_DEGREES)
+
+
+def miles_on_route(stations, line):
+    """{opis_id: mile along `line`} for the stations within CORRIDOR_MILES of `line`, a list of (lat, lon)."""
+    grid = defaultdict(list)  # only the stations in the cells around each segment get measured: speed
+    for s in stations:
+        grid[cell(s.lat), cell(s.lon)].append(s)
+    closest = {}  # opis_id -> (miles away, mile along the route)
+    mile = 0.0
     for a, b in zip(line, line[1:]):
+        lat_margin = CORRIDOR_MILES / 69
+        lon_margin = CORRIDOR_MILES / (69 * math.cos(math.radians(max(abs(a[0]), abs(b[0])) + lat_margin)))
         scale = math.cos(math.radians((a[0] + b[0]) / 2))  # flat projection, fine for one segment
         dx, dy = (b[1] - a[1]) * scale, b[0] - a[0]
-        px, py = (point[1] - a[1]) * scale, point[0] - a[0]
         length2 = dx * dx + dy * dy
-        t = max(0.0, min(1.0, (px * dx + py * dy) / length2)) if length2 else 0.0
-        distance = miles_between(point, (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
         segment = miles_between(a, b)
-        if distance < closest_distance:
-            closest_distance, closest_mile = distance, mile + t * segment
+        for i in range(cell(min(a[0], b[0]) - lat_margin), cell(max(a[0], b[0]) + lat_margin) + 1):
+            for j in range(cell(min(a[1], b[1]) - lon_margin), cell(max(a[1], b[1]) + lon_margin) + 1):
+                for s in grid.get((i, j), ()):
+                    px, py = (s.lon - a[1]) * scale, s.lat - a[0]
+                    t = max(0.0, min(1.0, (px * dx + py * dy) / length2)) if length2 else 0.0
+                    distance = miles_between((s.lat, s.lon), (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+                    if distance <= CORRIDOR_MILES and distance < closest.get(s.opis_id, (math.inf,))[0]:
+                        closest[s.opis_id] = (distance, mile + t * segment)
         mile += segment
-    return closest_mile, closest_distance
+    return {opis_id: mile for opis_id, (_, mile) in closest.items()}
 
 
 def plan_trip(start, finish):
@@ -77,12 +92,10 @@ def plan_trip(start, finish):
     line = [(lat, lon) for lon, lat in route["geometry"]["coordinates"]]
     route_miles = route["properties"]["summary"]["distance"] / METERS_PER_MILE
     stations = {s.opis_id: s for s in FuelStation.objects.all()}
-    on_route = []
-    for s in stations.values():
-        mile, distance = place_on_route((s.lat, s.lon), line)
-        if distance <= CORRIDOR_MILES:
-            on_route.append((mile, s.price, s.opis_id))
-    plan = plan_fuel_stops(route_miles, on_route)
+    plan = plan_fuel_stops(
+        route_miles,
+        [(mile, stations[opis_id].price, opis_id) for opis_id, mile in miles_on_route(stations.values(), line).items()],
+    )
     stops = []
     for stop in plan["stops"]:
         s = stations[stop["station_id"]]
