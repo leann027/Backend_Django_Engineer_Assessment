@@ -64,6 +64,17 @@ class PlanTripTests(TestCase):
         self.assertEqual(stop["name"], "STATION 1")
         self.assertAlmostEqual(stop["cost"], 19 * 4.00)
 
+    def test_station_miles_follow_the_routing_distance(self, post):
+        # The geometry measures 690 miles, but ORS says the road is 700 miles long.
+        post.return_value.json.return_value = ors_route([(35, -100), (40, -100), (45, -100)], 700)
+        station(1, 3.00, 40, -100)  # halfway along the geometry
+
+        trip = plan_trip("35,-100", "45,-100")
+
+        [stop] = trip["stops"]
+        self.assertAlmostEqual(stop["mile"], 350)  # halfway along the 700-mile road
+        self.assertAlmostEqual(stop["gallons"], 70 - 50)
+
     def test_repeated_trip_makes_no_routing_call(self, post):
         post.return_value.json.return_value = NORTH_690_MILES
         station(2, 3.00, 40, -100.1)

@@ -25,8 +25,8 @@ class InvalidLocation(ValueError):
 @functools.cache  # the files never change while the server runs; parsing them takes a while
 def known_cities():
     data = Path(settings.BASE_DIR) / "data"
-    coordinates, _ambiguous = city_coordinates(data / "2025_Gaz_place_national.txt", data / "city-coordinates-fallback.csv")
-    return coordinates
+    places, fallback = data / "2025_Gaz_place_national.txt", data / "city-coordinates-fallback.csv"
+    return city_coordinates(places, fallback)[0]
 
 
 def parse_location(text):
@@ -62,8 +62,11 @@ def cell(degrees):
     return math.floor(degrees / GRID_DEGREES)
 
 
-def miles_on_route(stations, line):
-    """{opis_id: mile along `line`} for the stations within CORRIDOR_MILES of `line`, a list of (lat, lon)."""
+def miles_on_route(stations, line, route_miles):
+    """{opis_id: mile along the route} for the stations within CORRIDOR_MILES of `line`, a list of (lat, lon).
+
+    Miles are scaled so the whole `line` measures `route_miles`: our flat-earth miles drift on long routes.
+    """
     grid = defaultdict(list)  # only the stations in the cells around each segment get measured: speed
     for s in stations:
         grid[cell(s.lat), cell(s.lon)].append(s)
@@ -85,7 +88,8 @@ def miles_on_route(stations, line):
                     if distance <= CORRIDOR_MILES and distance < closest.get(s.opis_id, (math.inf,))[0]:
                         closest[s.opis_id] = (distance, mile + t * segment)
         mile += segment
-    return {opis_id: mile for opis_id, (_, mile) in closest.items()}
+    scale = route_miles / mile if mile else 0.0  # a zero-length line: start and finish snap to one point
+    return {opis_id: at * scale for opis_id, (_, at) in closest.items()}
 
 
 def plan_trip(start, finish):
@@ -93,10 +97,8 @@ def plan_trip(start, finish):
     line = [(lat, lon) for lon, lat in route["geometry"]["coordinates"]]
     route_miles = route["properties"]["summary"]["distance"] / METERS_PER_MILE
     stations = {s.opis_id: s for s in FuelStation.objects.all()}
-    plan = plan_fuel_stops(
-        route_miles,
-        [(mile, stations[opis_id].price, opis_id) for opis_id, mile in miles_on_route(stations.values(), line).items()],
-    )
+    on_route = miles_on_route(stations.values(), line, route_miles)
+    plan = plan_fuel_stops(route_miles, [(mile, stations[opis_id].price, opis_id) for opis_id, mile in on_route.items()])
     stops = []
     for stop in plan["stops"]:
         s = stations[stop["station_id"]]
