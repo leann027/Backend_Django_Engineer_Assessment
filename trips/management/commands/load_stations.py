@@ -5,7 +5,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from trips.geo import city_key, read_gazetteer
+from trips.geo import city_coordinates, city_key
 from trips.models import FuelStation
 
 DATA = Path(settings.BASE_DIR) / "data"
@@ -21,10 +21,7 @@ class Command(BaseCommand):
         parser.add_argument("--fallback", type=Path, default=DATA / "city-coordinates-fallback.csv")
 
     def handle(self, *args, prices, places, fallback, **options):
-        coordinates, ambiguous = read_gazetteer(places)
-        with open(fallback, encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                coordinates.setdefault((city_key(row["city"]), row["state"]), (float(row["lat"]), float(row["lon"])))
+        coordinates, ambiguous = city_coordinates(places, fallback)
         stations, without_coordinates, with_ambiguous_city = {}, set(), set()
         with open(prices, encoding="utf-8") as f:
             for row in csv.DictReader(f):

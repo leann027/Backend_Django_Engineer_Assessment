@@ -39,3 +39,12 @@ def read_gazetteer(path):
     }
     coordinates = {key: points[0] for key, points in candidates.items() if key not in ambiguous}
     return coordinates, ambiguous
+
+
+def city_coordinates(places, fallback):
+    """Like read_gazetteer, plus the fallback CSV for the cities the Gazetteer names differently."""
+    coordinates, ambiguous = read_gazetteer(places)
+    with open(fallback, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            coordinates.setdefault((city_key(row["city"]), row["state"]), (float(row["lat"]), float(row["lon"])))
+    return coordinates, ambiguous

@@ -7,7 +7,7 @@ import requests
 from django.conf import settings
 from django.core.cache import cache
 
-from trips.geo import city_key, miles_between, read_gazetteer
+from trips.geo import city_coordinates, city_key, miles_between
 from trips.models import FuelStation
 from trips.optimizer import plan_fuel_stops
 
@@ -22,9 +22,10 @@ class InvalidLocation(ValueError):
     pass
 
 
-@functools.cache  # the file never changes while the server runs; parsing it takes a while
-def gazetteer():
-    coordinates, _ambiguous = read_gazetteer(Path(settings.BASE_DIR) / "data" / "2025_Gaz_place_national.txt")
+@functools.cache  # the files never change while the server runs; parsing them takes a while
+def known_cities():
+    data = Path(settings.BASE_DIR) / "data"
+    coordinates, _ambiguous = city_coordinates(data / "2025_Gaz_place_national.txt", data / "city-coordinates-fallback.csv")
     return coordinates
 
 
@@ -35,7 +36,7 @@ def parse_location(text):
         point = (lat, lon)
     except ValueError:
         city, _, state = text.rpartition(",")
-        point = gazetteer().get((city_key(city), state.strip()))
+        point = known_cities().get((city_key(city), state.strip()))
     # shortcut: a bounding box also lets in border strips of Canada and Mexico; use state shapes if that matters.
     if point is None or not (24.4 <= point[0] <= 49.4 and -124.8 <= point[1] <= -66.9):
         raise InvalidLocation(f'Not a known "City, ST" or "lat,lon" in the 48 contiguous states: {text}')

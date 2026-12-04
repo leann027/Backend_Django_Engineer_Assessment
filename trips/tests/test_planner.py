@@ -74,6 +74,15 @@ class PlanTripTests(TestCase):
         self.assertEqual(post.call_count, 1)
         self.assertEqual(again, first)
 
+    def test_resolves_city_names_missing_from_gazetteer_with_fallback_coordinates(self, post):
+        post.return_value.json.return_value = ors_route([(35, -100), (36, -100)], 69)
+
+        plan_trip("Nashville, TN", "Amarillo, TX")
+
+        # The Gazetteer only has "Nashville-Davidson metropolitan government (balance)"; the fallback CSV has
+        # "Nashville,TN,36.236907,-86.834683".
+        self.assertEqual(post.call_args.kwargs["json"]["coordinates"][0], [-86.834683, 36.236907])
+
     def test_unknown_city_is_invalid_location(self, post):
         with self.assertRaisesMessage(InvalidLocation, "Nowhereville, TX"):
             plan_trip("Amarillo, TX", "Nowhereville, TX")
