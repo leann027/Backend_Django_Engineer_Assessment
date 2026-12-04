@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 
-from trips.management.commands.load_stations import CANADIAN_PROVINCES, DATA, place_name  # noqa: E402
+from trips.management.commands.load_stations import CANADIAN_PROVINCES, DATA, city_key, place_name  # noqa: E402
 
 GEOCODE_URL = "https://api.heigit.org/pelias/v1/search"
 
@@ -26,12 +26,12 @@ GEOCODE_URL = "https://api.heigit.org/pelias/v1/search"
 def main():
     load_dotenv(ROOT / ".env")
     with open(DATA / "2025_Gaz_place_national.txt", encoding="utf-8") as f:
-        known = {(place_name(row["NAME"]).upper(), row["USPS"]) for row in csv.DictReader(f, delimiter="|")}
+        known = {(city_key(place_name(row["NAME"])), row["USPS"]) for row in csv.DictReader(f, delimiter="|")}
     with open(DATA / "fuel-prices.csv", encoding="utf-8") as f:
         missing = {
-            (row["City"].strip().upper(), row["State"]): row["City"].strip()
+            (city_key(row["City"]), row["State"]): row["City"].strip()
             for row in csv.DictReader(f)
-            if row["State"] not in CANADIAN_PROVINCES and (row["City"].strip().upper(), row["State"]) not in known
+            if row["State"] not in CANADIAN_PROVINCES and (city_key(row["City"]), row["State"]) not in known
         }
 
     found, not_found = [], []
@@ -39,14 +39,18 @@ def main():
         response = requests.get(
             GEOCODE_URL,
             headers={"Authorization": os.environ["ORS_API_KEY"]},
-            params={"text": f"{city}, {state}", "boundary.country": "US", "layers": "locality,localadmin,neighbourhood", "size": 1},
+            params={"text": f"{city}, {state}", "boundary.country": "US", "layers": "locality,localadmin", "size": 5},
             timeout=10,
         )
         response.raise_for_status()
-        features = response.json()["features"]
-        # Pelias returns its best guess even for a wrong state: only accept a result in the right one.
-        if features and features[0]["properties"].get("region_a") == state:
-            lon, lat = features[0]["geometry"]["coordinates"]
+        # Pelias returns a best guess even for another town or state: accept only one exact match.
+        matches = [
+            feature
+            for feature in response.json()["features"]
+            if feature["properties"].get("region_a") == state and city_key(feature["properties"]["name"]) == city_key(city)
+        ]
+        if len(matches) == 1:
+            lon, lat = matches[0]["geometry"]["coordinates"]
             found.append((city, state, lat, lon))
         else:
             not_found.append(f"{city}, {state}")

@@ -45,6 +45,57 @@ class LoadStationsTests(TestCase):
         )
         self.assertEqual((station.price, station.lat, station.lon), (3.00733333, 31.565164, -85.259165))
 
+    def test_matches_census_designated_place(self):
+        self.load(
+            ["7,LOVES,I-40 EXIT 146,Ash Fork,AZ,307,3.0"],
+            places=[place("AZ", "Ash Fork CDP", "35.218", "-112.484")],
+        )
+
+        station = FuelStation.objects.get()
+        self.assertEqual((station.lat, station.lon), (35.218, -112.484))
+
+    def test_matches_city_with_different_spelling(self):
+        self.load(
+            [
+                "7,PILOT,I-70,Saint Louis,MO,307,3.0",
+                "8,LOVES,I-65,Mc Calla,AL,308,3.1",
+            ],
+            places=[
+                place("MO", "St. Louis city", "38.635", "-90.244"),
+                place("AL", "McCalla CDP", "33.329", "-87.031"),
+            ],
+        )
+
+        self.assertEqual(
+            list(FuelStation.objects.order_by("opis_id").values_list("city", "lat", "lon")),
+            [("Saint Louis", 38.635, -90.244), ("Mc Calla", 33.329, -87.031)],
+        )
+
+    def test_skips_city_with_ambiguous_name(self):
+        output = self.load(
+            ["7,PILOT,I-55 EXIT 240,Wilmington,IL,307,3.0"],
+            places=[
+                place("IL", "Wilmington city", "41.32", "-88.16"),
+                place("IL", "Wilmington village", "39.48", "-90.49"),
+            ],
+        )
+
+        self.assertFalse(FuelStation.objects.exists())
+        self.assertIn("1 of them have an ambiguous city name.", output)
+
+    def test_accepts_same_name_places_close_together(self):
+        # About 4 miles apart: either point is well inside a 15-mile route corridor.
+        self.load(
+            ["7,PILOT,I-94,Waukesha,WI,307,3.0"],
+            places=[
+                place("WI", "Waukesha city", "43.01", "-88.23"),
+                place("WI", "Waukesha CDP", "43.06", "-88.23"),
+            ],
+        )
+
+        station = FuelStation.objects.get()
+        self.assertIn((station.lat, station.lon), [(43.01, -88.23), (43.06, -88.23)])
+
     def test_skips_canadian_provinces(self):
         self.load(
             [
@@ -95,6 +146,16 @@ class LoadStationsTests(TestCase):
 
         station = FuelStation.objects.get()
         self.assertEqual((station.lat, station.lon), (35.217851, -112.491297))
+
+    def test_gazetteer_coordinates_win_over_fallback(self):
+        self.load(
+            ["7,WOODSHED OF BIG CABIN,I-44,Abbeville,AL,307,3.0"],
+            places=[place("AL", "Abbeville city", "31.565164", "-85.259165")],
+            fallback=["Abbeville,AL,34.0,-80.0"],
+        )
+
+        station = FuelStation.objects.get()
+        self.assertEqual((station.lat, station.lon), (31.565164, -85.259165))
 
     def test_skips_station_without_coordinates_and_reports_count(self):
         output = self.load(
