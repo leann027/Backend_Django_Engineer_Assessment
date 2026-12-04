@@ -1,6 +1,7 @@
 # Backend Django Engineer Assessment
 
 Task, findings and design decisions: [docs/assessment.md](docs/assessment.md).
+Postman collection: [docs/trip-api.postman_collection.json](docs/trip-api.postman_collection.json).
 
 ```bash
 uv sync

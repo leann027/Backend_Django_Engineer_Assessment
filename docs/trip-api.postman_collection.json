@@ -1,0 +1,186 @@
+{
+  "info": {
+    "name": "Fuel Route Planner",
+    "description": "GET /api/trip?start=...&finish=... takes \"City, ST\" or \"lat,lon\" for each end and returns the route, the cheapest fuel stops (500-mile range, 10 mpg) and the total fuel cost. Start the server with `uv run python manage.py runserver` and set `baseUrl` if it is not http://localhost:8000. Each successful response carries a `map_url` that draws the trip on a map.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8000" }
+  ],
+  "item": [
+    {
+      "name": "Trip between two cities",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/trip?start=Dallas, TX&finish=Chicago, IL",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "trip"],
+          "query": [
+            { "key": "start", "value": "Dallas, TX" },
+            { "key": "finish", "value": "Chicago, IL" }
+          ]
+        },
+        "description": "Sending it twice shows the route cache: the second response has routing_api_calls 0."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with stops and a total cost', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.stops).to.be.an('array').that.is.not.empty;",
+              "  pm.expect(body.total_cost).to.be.above(0);",
+              "  pm.expect(body.routing_api_calls).to.be.at.most(1);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trip between two coordinates",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/trip?start=40.7128,-74.0060&finish=25.7617,-80.1918",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "trip"],
+          "query": [
+            { "key": "start", "value": "40.7128,-74.0060" },
+            { "key": "finish", "value": "25.7617,-80.1918" }
+          ]
+        },
+        "description": "New York to Miami, given as \"lat,lon\"."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('200 with stops', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.json().stops).to.be.an('array').that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Missing finish (400)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/trip?start=Dallas, TX",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "trip"],
+          "query": [{ "key": "start", "value": "Dallas, TX" }]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 with an error message', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().error).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unknown city (400)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/trip?start=Atlantis, ZZ&finish=Chicago, IL",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "trip"],
+          "query": [
+            { "key": "start", "value": "Atlantis, ZZ" },
+            { "key": "finish", "value": "Chicago, IL" }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 with an error message', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().error).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Location outside the USA (400)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/trip?start=51.5074,-0.1278&finish=Chicago, IL",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "trip"],
+          "query": [
+            { "key": "start", "value": "51.5074,-0.1278" },
+            { "key": "finish", "value": "Chicago, IL" }
+          ]
+        },
+        "description": "London as coordinates."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('400 with an error message', () => {",
+              "  pm.response.to.have.status(400);",
+              "  pm.expect(pm.response.json().error).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Method not allowed (405)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/api/trip?start=Dallas, TX&finish=Chicago, IL",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "trip"],
+          "query": [
+            { "key": "start", "value": "Dallas, TX" },
+            { "key": "finish", "value": "Chicago, IL" }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('405', () => pm.response.to.have.status(405));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
